@@ -17,7 +17,6 @@
   let currentDb = $state(null);
   let volNote = $state('');
   let rows = $state([]);
-  let logs = $state([]);
 
   let rec = null;
   let stream = null;
@@ -36,10 +35,6 @@
     const d = new Date();
     return [d.getHours(), d.getMinutes(), d.getSeconds()].map((x) => String(x).padStart(2, '0')).join(':');
   };
-  const log = (msg) => {
-    logs.unshift(`${now()} ${msg}`);
-    if (logs.length > 200) logs.length = 200;
-  };
 
   async function startVolume() {
     try {
@@ -57,11 +52,9 @@
       buf = new Float32Array(analyser.fftSize);
       actx.createMediaStreamSource(stream).connect(analyser);
       volNote = '';
-      log('音量計測: 開始');
       tick();
-    } catch (e) {
+    } catch {
       volNote = '(音量を測れませんでした)';
-      log('音量計測: 失敗 ' + (e?.name || e));
     }
   }
 
@@ -114,30 +107,24 @@
 
     rec.onstart = () => {
       gotAudio = false;
-      log('音声認識: 開始');
     };
     rec.onaudiostart = () => {
       gotAudio = true;
       emptyEnds = 0;
-      log('音声認識: マイク入力あり');
       // 音声認識がマイクをつかんでから音量計測を始める(取り合い防止)
       if (measureVolume && !analyser && !stream) startVolume();
     };
-    rec.onspeechstart = () => log('音声認識: 声を検出');
     rec.onresult = (e) => {
       let it = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) {
-          log('確定: ' + r[0].transcript);
-          addRow(r[0].transcript);
-        } else it += r[0].transcript;
+        if (r.isFinal) addRow(r[0].transcript);
+        else it += r[0].transcript;
       }
       interim = it;
     };
     rec.onerror = (e) => {
       lastError = e.error + (e.message ? ` (${e.message})` : '');
-      log('エラー: ' + lastError);
       if (ERRORS[e.error]) {
         status = ERRORS[e.error];
         stop(false);
@@ -145,7 +132,6 @@
     };
     // 無音などで自動終了したら少し待って再開する
     rec.onend = () => {
-      log('音声認識: 終了' + (gotAudio ? '' : '(マイク入力なし)'));
       if (!running) return;
       if (!gotAudio && ++emptyEnds >= 3) {
         status =
@@ -160,9 +146,7 @@
         if (running && rec) {
           try {
             rec.start();
-          } catch (err) {
-            log('再開失敗: ' + (err?.message || err));
-          }
+          } catch {}
         }
       }, 300);
     };
@@ -245,11 +229,6 @@
       {/each}
     </tbody>
   </table>
-
-  <details open={logs.length > 0}>
-    <summary>動作ログ(うまくいかないときはここを見てください)</summary>
-    <pre>{logs.join('\n')}</pre>
-  </details>
 </main>
 
 <style>
@@ -331,13 +310,5 @@
   .n {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-  }
-  details {
-    margin-top: 24px;
-    font-size: 13px;
-  }
-  pre {
-    white-space: pre-wrap;
-    margin: 8px 0 0;
   }
 </style>
